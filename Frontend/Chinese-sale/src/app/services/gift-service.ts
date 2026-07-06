@@ -7,7 +7,7 @@ import { Observable } from 'rxjs';
   providedIn: 'root',
 })
 export class GiftService {
-  private apiUrl = 'https://localhost:7239/api/Gifts';
+  private apiUrl = '/api/Gifts';
   private http = inject(HttpClient);
 
   getAll(): Observable<any> {

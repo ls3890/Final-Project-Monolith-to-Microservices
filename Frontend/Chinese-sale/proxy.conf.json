@@ -1,6 +1,6 @@
 {
   "/api": {
-    "target": "https://localhost:7239",
+    "target": "http://chinesesaleapi:8080",
     "secure": false,
     "changeOrigin": true,
     "logLevel": "debug"

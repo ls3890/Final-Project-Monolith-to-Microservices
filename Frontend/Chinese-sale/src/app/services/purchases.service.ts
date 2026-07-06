@@ -8,7 +8,7 @@ import { PurchaseResponseDto, PurchaseStatus } from '../modeles/purchaseResponse
   providedIn: 'root',
 })
 export class PurchasesService {
-  private baseUrl = 'https://localhost:7239';
+  private baseUrl = '';
   private apiUrl = `${this.baseUrl}/api/purchases`;
   private adminApiUrl = `${this.baseUrl}/api/admin/purchases`;
   private http = inject(HttpClient);

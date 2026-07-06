@@ -6,12 +6,12 @@ import { HttpInterceptorFn } from '@angular/common/http';
  * Features:
  * - Checks for token in localStorage.getItem('token')
  * - Adds Authorization: Bearer <token> header if token exists
- * - Only applies to requests going to the API base URL: https://localhost:7239
+ * - Only applies to requests going to the API base URL: /api
  * - EXCLUDES login and register endpoints (no token needed)
  */
 export const authInterceptor: HttpInterceptorFn = (req, next) => {
   // API base URL to check against
-  const API_BASE_URL = 'https://localhost:7239';
+  const API_BASE_URL = '/api';
   
   // Endpoints that should NOT have token (public endpoints)
   const PUBLIC_ENDPOINTS = [
@@ -37,7 +37,7 @@ export const authInterceptor: HttpInterceptorFn = (req, next) => {
     return next(req);
   }
   
-  // Only add token to requests going to our API (https://localhost:7239)
+  // Only add token to requests going to our API (/api)
   // This ensures we ONLY process our backend API calls
   if (!req.url.startsWith(API_BASE_URL)) {
     console.log('⏭️ Skipping token for external URL:', req.url);

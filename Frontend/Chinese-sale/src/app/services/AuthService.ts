@@ -25,7 +25,7 @@ interface DecodedToken {
   providedIn: 'root',
 })
 export class AuthService {
-  private readonly apiUrl = 'https://localhost:7239/api/auth';
+  private readonly apiUrl = '/api/auth';
   private http = inject(HttpClient);
 
   // 1. login - התחברות

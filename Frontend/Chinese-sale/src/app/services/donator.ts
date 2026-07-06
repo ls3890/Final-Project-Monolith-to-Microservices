@@ -4,7 +4,7 @@ import { Observable } from 'rxjs';
 
 @Injectable({ providedIn: 'root' })
 export class DonatorService {
-  private apiUrl = 'https://localhost:7239/api/Donators'; 
+  private apiUrl = '/api/Donators'; 
   private http = inject(HttpClient);
 
   getAll(): Observable<any> {

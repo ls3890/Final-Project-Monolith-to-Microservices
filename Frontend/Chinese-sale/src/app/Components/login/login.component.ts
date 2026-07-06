@@ -36,7 +36,13 @@ export class LoginComponent {
     this.isLoading = true;
     this.errorMessage = '';
 
-    this.authService.login(this.loginForm.value).subscribe({
+    const raw = this.loginForm.value;
+    const credentials = {
+      email: (raw.email || '').trim().toLowerCase(),
+      password: (raw.password || '').trim()
+    };
+
+    this.authService.login(credentials).subscribe({
       next: (response: any) => {
         console.log('✅ Login successful:', response);
         // Navigation will happen after successful login
@@ -44,7 +50,11 @@ export class LoginComponent {
       },
       error: (error) => {
         console.error('❌ Login error:', error);
-        this.errorMessage = error.error?.message || error.error || 'Login failed. Please check your credentials.';
+        if (error.status === 401) {
+          this.errorMessage = 'אימייל או סיסמה שגויים. נסי שוב או בצעי הרשמה חדשה.';
+        } else {
+          this.errorMessage = error.error?.message || error.error || 'Login failed. Please check your credentials.';
+        }
         this.isLoading = false;
       },
       complete: () => {

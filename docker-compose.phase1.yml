@@ -1,0 +1,35 @@
+services:
+  monolith-api:
+    build: ./Backend/project/projact/projact
+    container_name: monolith-api
+    environment:
+      - ASPNETCORE_ENVIRONMENT=Development
+      - ASPNETCORE_URLS=http://+:8080
+      - ConnectionStrings__home=Server=phase1-sql;Database=ChineseSaleDb;User Id=sa;Password=YourStrong!Passw0rd;TrustServerCertificate=True
+      - Jwt__Key=ThisIsMyVerySecretKey1234567890123456
+      - Jwt__Issuer=MyProject
+      - Jwt__Audience=MyProjectUsers
+    ports:
+      - "5027:8080"
+    depends_on:
+      phase1-sql:
+        condition: service_healthy
+
+  phase1-sql:
+    image: mcr.microsoft.com/mssql/server:2022-latest
+    container_name: phase1-sql
+    environment:
+      - ACCEPT_EULA=Y
+      - SA_PASSWORD=YourStrong!Passw0rd
+    ports:
+      - "1434:1433"
+    volumes:
+      - phase1-sql-data:/var/opt/mssql
+    healthcheck:
+      test: ["CMD-SHELL", "bash -lc ': < /dev/tcp/127.0.0.1/1433' || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+
+volumes:
+  phase1-sql-data:

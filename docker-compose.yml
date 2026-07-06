@@ -1,0 +1,311 @@
+networks:
+  chinese-sale-network:
+    driver: bridge
+
+services:
+  apigateway:
+    build: ../ApiGateway
+    container_name: apigateway
+    environment:
+      - ASPNETCORE_ENVIRONMENT=Development
+      - ASPNETCORE_URLS=http://+:8080
+      - SEQ_URL=http://seq:5341
+    ports:
+      - "8080:8080"
+    networks:
+      - chinese-sale-network
+    depends_on:
+      - orderservice
+      - inventoryservice
+      - productcatalogservice
+      - chinesesaleapi
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://localhost:8080/health || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+
+  frontend:
+    image: chinese-sale-frontend
+    container_name: frontend
+    build: ./Frontend/Chinese-sale
+    networks:
+      - chinese-sale-network
+    ports:
+      - "4200:4200"
+    depends_on:
+      - apigateway
+      - chinesesaleapi
+
+  chinesesaleapi:
+    image: chinese-sale-api
+    container_name: chinesesaleapi
+    build: ./Backend/project/projact/projact
+    environment:
+      - ASPNETCORE_ENVIRONMENT=Development
+      - ASPNETCORE_URLS=http://+:8080
+      - ConnectionStrings__home=Server=mssql-server;Database=ChineseSaleDb;User Id=sa;Password=YourStrong!Passw0rd;TrustServerCertificate=True
+    networks:
+      - chinese-sale-network
+    depends_on:
+      mssql-server:
+        condition: service_healthy
+
+  productcatalogservice:
+    build: ../ProductCatalogService
+    environment:
+      - ASPNETCORE_ENVIRONMENT=Development
+      - ConnectionStrings__CatalogDb=mongodb://mongo:27017/catalog
+      - Redis__ConnectionString=redis:6379
+      - ElasticSearch__Url=http://elasticsearch:9200
+      - ElasticSearch__Index=products
+      - Neo4j__Uri=bolt://neo4j:7687
+      - Neo4j__User=neo4j
+      - Neo4j__Password=neo4jpassword
+      - SEQ_URL=http://seq:5341
+    networks:
+      - chinese-sale-network
+    depends_on:
+      mongo:
+        condition: service_healthy
+      redis:
+        condition: service_started
+      elasticsearch:
+        condition: service_started
+      neo4j:
+        condition: service_started
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://localhost/health || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+
+  orderservice:
+    build:
+      context: ..
+      dockerfile: OrderService/Dockerfile
+    container_name: orderservice
+    environment:
+      - ASPNETCORE_ENVIRONMENT=Development
+      - ConnectionStrings__OrderDb=Server=mssql-server;Database=orders;User Id=sa;Password=YourStrong!Passw0rd;TrustServerCertificate=True
+      - SEQ_URL=http://seq:5341
+      - Kafka__BootstrapServers=kafka:9092
+      - Kafka__OrderPlacedTopic=order-placed-kafka
+      - Neo4j__Uri=bolt://neo4j:7687
+      - Neo4j__User=neo4j
+      - Neo4j__Password=neo4jpassword
+    networks:
+      - chinese-sale-network
+    depends_on:
+      mssql-server:
+        condition: service_healthy
+      kafka:
+        condition: service_started
+      neo4j:
+        condition: service_started
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://localhost/health || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+
+  inventoryservice:
+    build:
+      context: ..
+      dockerfile: InventoryService/Dockerfile
+    container_name: inventoryservice
+    environment:
+      - ASPNETCORE_ENVIRONMENT=Development
+      - ConnectionStrings__InventoryDb=Host=postgres;Database=inventory;Username=postgres;Password=postgres
+      - SEQ_URL=http://seq:5341
+    networks:
+      - chinese-sale-network
+    depends_on:
+      postgres:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://localhost/health || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+
+  notificationservice:
+    build:
+      context: ..
+      dockerfile: NotificationService/Dockerfile
+    container_name: notificationservice
+    environment:
+      - ASPNETCORE_ENVIRONMENT=Development
+      - RabbitMQ__HostName=rabbitmq
+      - RabbitMQ__Port=5672
+      - RabbitMQ__UserName=appuser
+      - RabbitMQ__Password=appuserpass
+      - SEQ_URL=http://seq:5341
+      - Kafka__BootstrapServers=kafka:9092
+      - Kafka__OrderPlacedTopic=order-placed-kafka
+      - Kafka__GroupId=notificationservice-kafka-group
+    networks:
+      - chinese-sale-network
+    depends_on:
+      productcatalogservice:
+        condition: service_started
+      rabbitmq:
+        condition: service_healthy
+      kafka:
+        condition: service_started
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://localhost/health || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+
+  mongo:
+    image: mongo:6.0
+    container_name: mongo
+    networks:
+      - chinese-sale-network
+    volumes:
+      - mongo-data:/data/db
+    healthcheck:
+      test: ["CMD", "mongosh", "--quiet", "--eval", "db.adminCommand({ ping: 1 })"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  mssql-server:
+    image: mcr.microsoft.com/mssql/server:2022-latest
+    container_name: mssql-server
+    environment:
+      - ACCEPT_EULA=Y
+      - SA_PASSWORD=YourStrong!Passw0rd
+    networks:
+      - chinese-sale-network
+    volumes:
+      - mssql-data:/var/opt/mssql
+    healthcheck:
+      test: ["CMD-SHELL", "bash -lc ': < /dev/tcp/127.0.0.1/1433' || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+
+  postgres:
+    image: postgres:15
+    container_name: postgres
+    environment:
+      - POSTGRES_USER=postgres
+      - POSTGRES_PASSWORD=postgres
+      - POSTGRES_DB=inventory
+    networks:
+      - chinese-sale-network
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB} || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+
+  rabbitmq:
+    image: rabbitmq:3-management
+    container_name: rabbitmq
+    networks:
+      - chinese-sale-network
+    environment:
+      - RABBITMQ_DEFAULT_USER=appuser
+      - RABBITMQ_DEFAULT_PASS=appuserpass
+    volumes:
+      - rabbitmq-data:/var/lib/rabbitmq
+    healthcheck:
+      test: ["CMD-SHELL", "rabbitmq-diagnostics -q ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+
+  redis:
+    image: redis:7-alpine
+    container_name: redis
+    networks:
+      - chinese-sale-network
+    volumes:
+      - redis-data:/data
+
+  seq:
+    image: datalust/seq:latest
+    container_name: seq
+    environment:
+      - ACCEPT_EULA=Y
+    ports:
+      - "5341:80"
+    networks:
+      - chinese-sale-network
+    volumes:
+      - seq-data:/data
+
+  zookeeper:
+    image: confluentinc/cp-zookeeper:7.6.1
+    container_name: zookeeper
+    environment:
+      - ZOOKEEPER_CLIENT_PORT=2181
+      - ZOOKEEPER_TICK_TIME=2000
+    networks:
+      - chinese-sale-network
+
+  kafka:
+    image: confluentinc/cp-kafka:7.6.1
+    container_name: kafka
+    depends_on:
+      - zookeeper
+    environment:
+      - KAFKA_BROKER_ID=1
+      - KAFKA_ZOOKEEPER_CONNECT=zookeeper:2181
+      - KAFKA_LISTENER_SECURITY_PROTOCOL_MAP=PLAINTEXT:PLAINTEXT
+      - KAFKA_ADVERTISED_LISTENERS=PLAINTEXT://kafka:9092
+      - KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR=1
+      - KAFKA_TRANSACTION_STATE_LOG_MIN_ISR=1
+      - KAFKA_TRANSACTION_STATE_LOG_REPLICATION_FACTOR=1
+      - KAFKA_AUTO_CREATE_TOPICS_ENABLE=true
+    ports:
+      - "9092:9092"
+    networks:
+      - chinese-sale-network
+
+  elasticsearch:
+    image: docker.elastic.co/elasticsearch/elasticsearch:8.14.3
+    container_name: elasticsearch
+    environment:
+      - discovery.type=single-node
+      - xpack.security.enabled=false
+      - ES_JAVA_OPTS=-Xms512m -Xmx512m
+    ports:
+      - "9200:9200"
+    networks:
+      - chinese-sale-network
+    volumes:
+      - elastic-data:/usr/share/elasticsearch/data
+
+  neo4j:
+    image: neo4j:5.26
+    container_name: neo4j
+    environment:
+      - NEO4J_AUTH=neo4j/neo4jpassword
+      - NEO4J_server_memory_pagecache_size=256M
+      - NEO4J_server_memory_heap_initial__size=512M
+      - NEO4J_server_memory_heap_max__size=512M
+    ports:
+      - "7474:7474"
+      - "7687:7687"
+    networks:
+      - chinese-sale-network
+    volumes:
+      - neo4j-data:/data
+
+volumes:
+  mongo-data:
+  mssql-data:
+  postgres-data:
+  rabbitmq-data:
+  redis-data:
+  seq-data:
+  elastic-data:
+  neo4j-data:
+
